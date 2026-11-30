@@ -1028,7 +1028,7 @@ async function cmrSavePrep(e){e.preventDefault();const p=perfilActual,v=cmrVisit
 let cmrPipeRows=[],cmrPipePhase='enviada',cmrPipeQuery='',cmrPipeBusy=false;const cmrPipePhases=[['enviada','Enviadas'],['negociacion','En negociación'],['ganada','Ganadas'],['perdida','Perdidas']];function cmrPipePhaseOf(o){return o.estado==='Ganado'?'ganada':o.estado==='Perdido'?'perdida':o.seguimiento_fase==='negociacion'?'negociacion':'enviada'}
 const cmrFaseLimites={enviada:30,negociacion:45};let cmrFaseHistPorOferta=new Map();function cmrFaseDeHist(h){return h.estado==='Ganado'?'ganada':h.estado==='Perdido'?'perdida':h.seguimiento_fase==='negociacion'?'negociacion':'enviada'}function cmrFaseEntradaActual(o){const h=cmrFaseHistPorOferta.get(Number(o.id))||[];return h.length?h[h.length-1]:null}function cmrDiasDesde(ts){const t=new Date(ts).getTime();return Number.isFinite(t)?Math.max(0,Math.floor((Date.now()-t)/86400000)):null}async function cmrFaseHistRead(){let rows=[],offset=0;while(true){const{data,error}=await sb.from('ofertas_fase_historial').select('id,oferta_id,estado,seguimiento_fase,entrada_at,origen').order('entrada_at',{ascending:true}).order('id',{ascending:true}).range(offset,offset+999);if(error)throw error;rows.push(...(data||[]));if((data||[]).length<1000)break;offset+=1000}const m=new Map();rows.forEach(h=>{const k=Number(h.oferta_id);const a=m.get(k);if(a)a.push(h);else m.set(k,[h])});return m}
 async function cmrLoadPipeline(){const p=perfilActual;cmrGet('cmrPipeline').innerHTML='<div class="pipeSkeleton" aria-hidden="true"><div class="skCol"><div class="skHead"></div><div class="skCard"></div><div class="skCard"></div><div class="skCard"></div></div><div class="skCol"><div class="skHead"></div><div class="skCard"></div><div class="skCard"></div></div><div class="skCol"><div class="skHead"></div><div class="skCard"></div><div class="skCard"></div><div class="skCard"></div></div><div class="skCol"><div class="skHead"></div><div class="skCard"></div><div class="skCard"></div></div></div><p class="homeMuted" role="status">Actualizando ofertas…</p>';try{const rows=await cmrCliRead('ofertas',p);if(p!==perfilActual)return;cmrPipeRows=rows;try{cmrFaseHistPorOferta=await cmrFaseHistRead()}catch(e){cmrFaseHistPorOferta=new Map()}if(p!==perfilActual)return;cmrRenderPipeline();cmrLoadReact(rows)}catch(e){cmrGet('cmrPipeline').innerHTML='<div class="homeCard"><h2>No se pudo cargar el pipeline</h2><p>No se muestran cifras incompletas. Revisa la conexión.</p><button class="homeLink" onclick="cmrLoadPipeline()">Reintentar</button></div>'}}
-function cmrPipeCard(o){if(perfilActual&&perfilActual.rol==='jefe'&&!cmrJefePipeComercial)return `<article class="pipeCard jefeCompact" role="button" tabindex="0" aria-label="Abrir oferta de ${cmrEsc(o.cliente||'Sin cliente')}" onclick="if(!event.target.closest('.pipeCliLink'))cmrPipeView(${Number(o.id)})" onkeydown="if((event.key==='Enter'||event.key===' ')&&!event.target.closest('.pipeCliLink')){event.preventDefault();cmrPipeView(${Number(o.id)})}"><h3 class="pipeCliLink" role="link" tabindex="0" onclick="event.stopPropagation();cmrIrCliente(${Number(o.id)})" onkeydown="if(event.key==='Enter'){event.preventDefault();event.stopPropagation();cmrIrCliente(${Number(o.id)})}">${cmrEsc(o.cliente||'Sin cliente')}</h3><p class="homeMuted">${cmrEsc(o.delegado||'Sin comercial')}</p><div class="jefeCompactFoot"><b>${cmrCliFmt(Number(o.metros)||0)} m²</b><span>${cmrPipePhases.find(p=>p[0]===cmrPipePhaseOf(o))?.[1]||'Enviada'}</span></div></article>`;const prob=parseFloat(String(o.exito||'')),closed=['Ganado','Perdido'].includes(o.estado),days=cmrActividadFecha(o)?Math.max(0,Math.floor((Date.now()-new Date(cmrActividadFecha(o)).getTime())/86400000)):null,write=!perfilActual.solo_lectura&&o.delegado===perfilActual.delegado;const fhEntrada=cmrFaseEntradaActual(o),diasFase=fhEntrada?cmrDiasDesde(fhEntrada.entrada_at):null,limiteFase=cmrFaseLimites[cmrPipePhaseOf(o)],stateWarn=!closed&&diasFase!==null&&!!limiteFase&&diasFase>limiteFase,stateTxt=closed||diasFase===null?'':cmrCliFmt(diasFase)+' en este estado';const kebabHtml=()=>closed||(perfilActual&&perfilActual.rol==='jefe')?'':`<div class="pipeActs pipeActsK"><button type="button" class="pipeKebab" aria-label="Opciones de la oferta" onclick="cmrKebabToggle(event,${Number(o.id)})">☰</button><div class="pipeKebabMenu" id="kebab-${Number(o.id)}"><button type="button" onclick="cmrPipeView(${Number(o.id)})">Ver/editar</button><button type="button" onclick="cmrPipeVisita(${Number(o.id)})">Asignar visita/llamada</button>${write&&!closed?`<button type="button" class="kCerrar" onclick="cmrPipeAskCierre(${Number(o.id)})">Cerrar…</button>`:''}</div></div>`;const actsHtml=(extra)=>`<div class="pipeActs ${extra}"><button type="button" class="homeLink pipeViewBtn" onclick="cmrPipeView(${Number(o.id)})">Ver</button>${write&&!closed?`<button type="button" class="homeLink pipeCloseBtn" onclick="cmrPipeAskCierre(${Number(o.id)})">Cerrar…</button>`:''}</div>`;return`<article draggable="${write?'true':'false'}" ondragstart="cmrPipeDragStart(event,${Number(o.id)})" ondragend="cmrPipeDragEnd()" class="pipeCard ${closed?'pipeClosed':''} ${days>=10?'pipeStale':''}${stateWarn?' stateWarn':''}"><div class="pipeRef"><span class="pipeRefPill">${cmrEsc(o.referencia||'Sin referencia')}</span>${actsHtml('pipeActsA')}${kebabHtml()}</div><h3 class="pipeCliLink" role="link" tabindex="0" title="Ver ficha del cliente" onkeydown="if(event.key==='Enter'){event.preventDefault();cmrIrCliente(${Number(o.id)})}" onclick="event.stopPropagation();cmrIrCliente(${Number(o.id)})">${cmrEsc(o.cliente||'Cliente sin registrar')}</h3>${actsHtml('pipeActsC')}<div class="pipeMeta"><p>${cmrEsc(o.producto||'Sin producto')} · ${cmrEsc(o.provincia||o.pais||'Sin zona')}</p><b class="pipeMeters">${o.metros===null||o.metros===undefined||o.metros===''?'m² sin registrar':cmrCliFmt(Number(o.metros))+' m²'}</b></div><div class="pipePriorityPills">${Number.isFinite(prob)?`<span class="offerPill ${prob<=30?'offerLow':prob>=70?'offerHigh':'offerMid'}">${prob}%· ${prob<=30?'Baja':prob>=70?'Alta':'Media'}</span>`:''}${!closed&&days>=10?`<span class="offerPill offerLow">${days} días sin actividad</span>`:''}</div><p class="pipeCloseDate">Cierre estimado: ${o.fecha_cierre?cmrEsc(cmrFechaLabel(o.fecha_cierre)):'Sin fecha'}</p>${closed?'':days>=10?(stateTxt?`<p class="pipeAge"><span class="statePart">${stateTxt}</span></p>`:''):`<p class="pipeAge">${days===null?'Actividad sin fecha registrada':days+' '+(days===1?'día':'días')+' sin actividad'}${stateTxt?` · <span class="statePart">${stateTxt}</span>`:''}</p>`}<div class="pipeBottom"><div class="pipeNext"><small>Próximo:</small>${o.siguiente_paso?`<b>${cmrEsc(o.siguiente_paso)}</b>`:closed?'<b>Sin próximo paso</b>':'<span class="offerPill offerMid">Sin próximo paso</span>'}${o.siguiente_fecha?`<span>${cmrEsc(cmrFechaLabel(o.siguiente_fecha))}</span>`:''}</div>${write?`<label class="pipeMobilePhase"><span>Cambiar fase</span><select aria-label="Cambiar fase de ${cmrEsc(o.referencia||'oferta')}"onchange="const phase=this.value;this.value='${cmrPipePhaseOf(o)}';cmrPipeMove(${o.id},phase)">${cmrPipePhases.map(([val,label])=>`<option value="${val}" ${cmrPipePhaseOf(o)===val?'selected':''}>${label}</option>`).join('')}</select></label>`:''}${actsHtml('pipeActsB')}${write?`<button class="pipeChange"type="button"onclick="cmrPipeEdit(${o.id})">Seguimiento</button>`:''}</div></article>`}
+function cmrPipeCard(o){if(perfilActual&&perfilActual.rol==='jefe'&&!cmrJefePipeComercial)return `<article class="pipeCard jefeCompact" role="button" tabindex="0" aria-label="Abrir oferta de ${cmrEsc(o.cliente||'Sin cliente')}" onclick="if(!event.target.closest('.pipeCliLink'))cmrPipeView(${Number(o.id)})" onkeydown="if((event.key==='Enter'||event.key===' ')&&!event.target.closest('.pipeCliLink')){event.preventDefault();cmrPipeView(${Number(o.id)})}"><h3 class="pipeCliLink" role="link" tabindex="0" onclick="event.stopPropagation();cmrIrCliente(${Number(o.id)})" onkeydown="if(event.key==='Enter'){event.preventDefault();event.stopPropagation();cmrIrCliente(${Number(o.id)})}">${cmrEsc(o.cliente||'Sin cliente')}</h3><p class="homeMuted">${cmrEsc(o.delegado||'Sin comercial')}</p><div class="jefeCompactFoot"><b>${cmrCliFmt(Number(o.metros)||0)} m²</b><span>${cmrPipePhases.find(p=>p[0]===cmrPipePhaseOf(o))?.[1]||'Enviada'}</span></div></article>`;const prob=parseFloat(String(o.exito||'')),closed=['Ganado','Perdido'].includes(o.estado),days=cmrActividadFecha(o)?Math.max(0,Math.floor((Date.now()-new Date(cmrActividadFecha(o)).getTime())/86400000)):null,write=!perfilActual.solo_lectura&&o.delegado===perfilActual.delegado;const fhEntrada=cmrFaseEntradaActual(o),diasFase=fhEntrada?cmrDiasDesde(fhEntrada.entrada_at):null,limiteFase=cmrFaseLimites[cmrPipePhaseOf(o)],stateWarn=!closed&&diasFase!==null&&!!limiteFase&&diasFase>limiteFase,stateTxt=closed||diasFase===null?'':cmrCliFmt(diasFase)+' en este estado';const kebabHtml=()=>closed||(perfilActual&&perfilActual.rol==='jefe')?'':`<div class="pipeActs pipeActsK"><button type="button" class="pipeKebab" aria-label="Opciones de la oferta" onclick="cmrKebabToggle(event,${Number(o.id)})">☰</button><div class="pipeKebabMenu" id="kebab-${Number(o.id)}"><button type="button" onclick="cmrPipeView(${Number(o.id)})">Ver/editar</button><button type="button" onclick="cmrPipeVisita(${Number(o.id)})">Asignar visita/llamada</button>${write&&!closed?`<button type="button" class="kCerrar" onclick="cmrPipeAskCierre(${Number(o.id)})">Cerrar…</button>`:''}</div></div>`;const actsHtml=(extra)=>`<div class="pipeActs ${extra}"><button type="button" class="homeLink pipeViewBtn" onclick="cmrPipeView(${Number(o.id)})">Ver</button>${write&&!closed?`<button type="button" class="homeLink pipeCloseBtn" onclick="cmrPipeAskCierre(${Number(o.id)})">Cerrar…</button>`:''}</div>`;return`<article data-cid="${Number(o.id)}" draggable="${write?'true':'false'}" ondragstart="cmrPipeDragStart(event,${Number(o.id)})" ondragend="cmrPipeDragEnd()" class="pipeCard ${closed?'pipeClosed':''} ${days>=10?'pipeStale':''}${stateWarn?' stateWarn':''}"><div class="pipeRef"><span class="pipeRefPill">${cmrEsc(o.referencia||'Sin referencia')}</span>${actsHtml('pipeActsA')}${kebabHtml()}</div><h3 class="pipeCliLink" role="link" tabindex="0" title="Ver ficha del cliente" onkeydown="if(event.key==='Enter'){event.preventDefault();cmrIrCliente(${Number(o.id)})}" onclick="event.stopPropagation();cmrIrCliente(${Number(o.id)})">${cmrEsc(o.cliente||'Cliente sin registrar')}</h3>${actsHtml('pipeActsC')}<div class="pipeMeta"><p>${cmrEsc(o.producto||'Sin producto')} · ${cmrEsc(o.provincia||o.pais||'Sin zona')}</p><b class="pipeMeters">${o.metros===null||o.metros===undefined||o.metros===''?'m² sin registrar':cmrCliFmt(Number(o.metros))+' m²'}</b></div><div class="pipePriorityPills">${Number.isFinite(prob)?`<span class="offerPill ${prob<=30?'offerLow':prob>=70?'offerHigh':'offerMid'}">${prob}%· ${prob<=30?'Baja':prob>=70?'Alta':'Media'}</span>`:''}${!closed&&days>=10?`<span class="offerPill offerLow">${days} días sin actividad</span>`:''}</div><p class="pipeCloseDate">Cierre estimado: ${o.fecha_cierre?cmrEsc(cmrFechaLabel(o.fecha_cierre)):'Sin fecha'}</p>${closed?'':days>=10?(stateTxt?`<p class="pipeAge"><span class="statePart">${stateTxt}</span></p>`:''):`<p class="pipeAge">${days===null?'Actividad sin fecha registrada':days+' '+(days===1?'día':'días')+' sin actividad'}${stateTxt?` · <span class="statePart">${stateTxt}</span>`:''}</p>`}<div class="pipeBottom"><div class="pipeNext"><small>Próximo:</small>${o.siguiente_paso?`<b>${cmrEsc(o.siguiente_paso)}</b>`:closed?'<b>Sin próximo paso</b>':'<span class="offerPill offerMid">Sin próximo paso</span>'}${o.siguiente_fecha?`<span>${cmrEsc(cmrFechaLabel(o.siguiente_fecha))}</span>`:''}</div>${write?`<label class="pipeMobilePhase"><span>Cambiar fase</span><select aria-label="Cambiar fase de ${cmrEsc(o.referencia||'oferta')}"onchange="const phase=this.value;this.value='${cmrPipePhaseOf(o)}';cmrPipeMove(${o.id},phase)">${cmrPipePhases.map(([val,label])=>`<option value="${val}" ${cmrPipePhaseOf(o)===val?'selected':''}>${label}</option>`).join('')}</select></label>`:''}${actsHtml('pipeActsB')}${write?`<button class="pipeChange"type="button"onclick="cmrPipeEdit(${o.id})">Seguimiento</button>`:''}</div></article>`}
 function cmrPosV(){document.body.dataset.pos=(new URLSearchParams(location.search).get('pos'))||'e'}
 function cmrCierreV(){const v=(new URLSearchParams(location.search).get('cierre'))||localStorage.getItem('cmrCierreStyle')||'v2';document.body.dataset.cierre=v;return v}
 let cmrJefePipeComercial='';function cmrRenderPipeline(){cmrCierreV();cmrPosV();const esJefe=perfilActual&&perfilActual.rol==='jefe';const rows=cmrPipeRows.filter(o=>(!esJefe||!cmrJefePipeComercial||o.delegado===cmrJefePipeComercial)&&(!cmrPipeQuery||cmrMatchQ((o.cliente||'')+' '+(o.referencia||''),cmrPipeQuery))),open=rows.filter(o=>!['ganada','perdida'].includes(cmrPipePhaseOf(o))),boardPhases=['ganada','perdida'].includes(cmrPipePhase)?cmrPipePhases:cmrPipePhases.filter(p=>!['ganada','perdida'].includes(p[0]));const faseDias=open.map(o=>{const h=cmrFaseEntradaActual(o),d=h?cmrDiasDesde(h.entrada_at):null;return d===null?null:{fase:cmrPipePhaseOf(o),dias:d}}).filter(Boolean),mediaFase=f=>{const v=faseDias.filter(x=>x.fase===f);return v.length?Math.round(v.reduce((n,x)=>n+x.dias,0)/v.length):null},mEnv=mediaFase('enviada'),mNeg=mediaFase('negociacion'),overLimite=faseDias.filter(x=>cmrFaseLimites[x.fase]&&x.dias>cmrFaseLimites[x.fase]).length;cmrGet('cmrPipeSummaryLive').innerHTML=`<span class="pipeStatPill"><b>${open.length}</b> abiertas</span><span class="pipeStatPill"><b>${cmrCliFmt(open.reduce((n,o)=>n+(Number(o.metros)||0),0))}</b> m² en curso</span>${mEnv===null?'':`<span class="pipeStatPill">Media en Enviadas <b>${mEnv} ${mEnv===1?'día':'días'}</b></span>`}${mNeg===null?'':`<span class="pipeStatPill">Media en Negociación <b>${mNeg} ${mNeg===1?'día':'días'}</b></span>`}${overLimite?`<span class="pipeStatPill warn"><b>${overLimite}</b> superan el límite de su estado</span>`:''}`;cmrGet('cmrPipeline').innerHTML=`${esJefe?`<div class="jefePipeToolbar"><label for="jefePipeComercial">Pipeline <span class="homeState">Visión global</span></label><select id="jefePipeComercial" class="jefeSelect" onchange="cmrJefePipeComercial=this.value;cmrRenderPipeline()"><option value="">General · Todos los comerciales</option>${[...new Set([...cmrPipeRows,...cmrReactRows].map(x=>x.delegado).filter(Boolean))].sort().map(d=>`<option value="${cmrEsc(d)}"${d===cmrJefePipeComercial?' selected':''}>${cmrEsc(d)}</option>`).join('')}</select><span>Solo lectura${!cmrJefePipeComercial?' · Vista compacta':''}</span></div>`:''}<input id="pipeSearch" class="form-control" placeholder="Buscar cliente o referencia" aria-label="Buscar cliente o referencia" value="${cmrEsc(cmrPipeQuery)}"><div class="pipeTabs">${[['reactivacion','Reactivación'],...cmrPipePhases].map(([key,label])=>`<button class="${key===cmrPipePhase?'on':''}"onclick="cmrPipePhase='${key}';cmrRenderPipeline()">${label}(${key==='reactivacion'?cmrReactRows.length:rows.filter(o=>cmrPipePhaseOf(o)===key).length})</button>`).join('')}</div><div class="pipeBoard">${cmrReactColHtml()}${boardPhases.map(([key,label])=>{const rs=rows.filter(o=>cmrPipePhaseOf(o)===key).sort((a,b)=>String(cmrActividadFecha(a)||'').localeCompare(String(cmrActividadFecha(b)||'')));return `<section data-phase="${key}"ondragover="cmrPipeDragOver(event)"ondragleave="this.classList.remove('pipeDropOver')"ondrop="cmrPipeDrop(event,'${key}')"class="pipeColumn ${key===cmrPipePhase?'pipeSelected':''}"><h3>${label}<span class="n">${rs.length}</span></h3><p>${rs.length} ${rs.length===1?'oferta':'ofertas'} · ${cmrCliFmt(rs.reduce((n,o)=>n+(Number(o.metros)||0),0))} m²</p><div class="pipeCards">${rs.map(cmrPipeCard).join('')||'<div class="pipeEmpty">Sin ofertas en esta fase.</div>'}</div></section>`}).join('')}</div><p class="cliNote">${esJefe?'Visión global de solo lectura. Selecciona un comercial para ver el detalle de su pipeline.':'En escritorio, arrastra una tarjeta a otra columna para cambiar su fase. En móvil, usa el desplegable Cambiar fase. Volumen en m², no ingresos. Solo ofertas visibles para tu cuenta. La actividad se registra desde la incorporación del seguimiento; no se inventa el historial anterior. El tiempo en cada estado cuenta desde su primera observación (18/11/2026 para las ofertas ya registradas).'}</p>`;cmrGet('pipeSearch').addEventListener('input',e=>{const n=e.target.selectionStart;cmrPipeQuery=e.target.value;cmrRenderPipeline();cmrGet('pipeSearch').focus();cmrGet('pipeSearch').setSelectionRange(n,n)});}
@@ -1235,7 +1235,7 @@ function cmrPipeTraysShow(on){
   t.innerHTML='<div class="pipeTray ganada" data-ph="ganada"><span class="trayIco">\u2713</span><span>Ganada</span></div><div class="pipeTray perdida" data-ph="perdida"><span class="trayIco">\u2715</span><span>Perdida</span></div>';
   t.querySelectorAll('.pipeTray').forEach(tr=>{const ph=tr.dataset.ph;tr.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect='move';tr.classList.add('pipeDropOver')};tr.ondragleave=()=>tr.classList.remove('pipeDropOver');tr.ondrop=e=>{tr.classList.remove('pipeDropOver');cmrPipeDrop(e,ph)}});
   document.body.appendChild(t)}
- t.className=v;document.body.classList.toggle('cmrTraysActive',!!on);
+ t.className=v;
  requestAnimationFrame(()=>t.classList.toggle('on',!!on));
 }
 function cmrPipeAskCierre(id){
@@ -1329,7 +1329,7 @@ function cmrReactCard(c){
  }
  const actions=write?`<div class="accDrop"><button type="button" class="inactBtn azul accDropBtn" aria-haspopup="true" aria-expanded="false" onclick="cmrAccToggle(event,${Number(c.id)})">Acciones \u25BE</button><div class="accDropMenu" id="accMenu${Number(c.id)}" hidden><button type="button" onclick="cmrAccGo(event,'cmrReactVisita',${Number(c.id)})">Agendar visita</button><button type="button" onclick="cmrAccGo(event,'cmrReactOferta',${Number(c.id)})">Preparar oferta</button><button type="button" class="accRojo" onclick="cmrAccGo(event,'cmrReactInactivo',${Number(c.id)},'no quiere atender')">No quiere atender</button><button type="button" class="accGris" onclick="cmrAccGo(event,'cmrReactInactivo',${Number(c.id)},'ya no existe')">Ya no existe</button></div></div>`:'';
  const drag=write?' draggable="true" ondragstart="cmrReactDragStart(event,'+Number(c.id)+')" ondragend="cmrReactDragEnd()"':'';
- return `<article class="pipeCard"${drag}><h3 class="pipeCliLink" role="link" tabindex="0" title="Ver ficha del cliente" onclick="event.stopPropagation();cmrIrClienteReact(${Number(c.id)})" onkeydown="if(event.key==='Enter')cmrIrClienteReact(${Number(c.id)})">${cmrEsc(c.nombre)}</h3><div class="pipeMeta"><p>${cmrEsc(c.provincia||c.pais||'Sin zona')} · ${cmrEsc(c.delegado||'')}</p></div><p class="reactCardHist">${ultTxt}<br>${histTxt}</p>${seg}${actions}</article>`;
+ return `<article class="pipeCard" data-cid="r${Number(c.id)}"${drag}><h3 class="pipeCliLink" role="link" tabindex="0" title="Ver ficha del cliente" onclick="event.stopPropagation();cmrIrClienteReact(${Number(c.id)})" onkeydown="if(event.key==='Enter')cmrIrClienteReact(${Number(c.id)})">${cmrEsc(c.nombre)}</h3><div class="pipeMeta"><p>${cmrEsc(c.provincia||c.pais||'Sin zona')} · ${cmrEsc(c.delegado||'')}</p></div><p class="reactCardHist">${ultTxt}<br>${histTxt}</p>${seg}${actions}</article>`;
 }
 function cmrRenderReact(){
  const q=cmrReactQuery;
@@ -2336,7 +2336,133 @@ reset();$('pwOk').hidden=false;setTimeout(()=>{$('pwOk').hidden=true},8000)
 #cmrOfertaModal.cmrFF .cmrCloseBar{top:11px!important;right:11px!important;margin:0!important}
 </style>
 <style id="cmrHomeUnit">.homeStat strong .homeUnit{font-style:normal;font-size:.55em;font-weight:700;letter-spacing:0;margin-left:4px;color:#0056b3}</style>
-</body>
+<style id="cmrFxCss">/* ===== efectos de movimiento del pipeline (solo animacion) ===== */
+body.fxDragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
+.pipeCard.fxLift{position:fixed!important;z-index:1100;margin:0!important;box-sizing:border-box;pointer-events:none;cursor:grabbing;transition:none!important;will-change:transform;backface-visibility:hidden;box-shadow:0 22px 40px #0b2a5a33,0 4px 10px #0b2a5a1f;border-color:#a9c3e4}
+.fxPh{box-sizing:border-box;border:1.5px dashed #9db8d8;border-radius:12px;background:rgba(0,86,179,.05)}
+.pipeColumn.fxBad{opacity:.55}
+.pipeColumn{transition:opacity .25s ease}
+#cmrPipeTrays.on .pipeTray.pipeDropOver{transform:scale(1.06)}
+.pipeCard.fx{position:relative;isolation:isolate}
+.pipeCard.fxFlash{border-color:var(--c)!important}
+.pipeCard.fxT{transition:border-color .7s ease}
+.pipeCard.fxPulse{animation:fxPulse 1.3s ease-out}
+@keyframes fxPulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 30%,transparent)}100%{box-shadow:0 0 0 9px color-mix(in srgb,var(--c) 0%,transparent)}}
+.fxWrap{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none;z-index:-1}
+.fxWash{position:absolute;border-radius:50%;background:color-mix(in srgb,var(--c) 17%,#fff);transform:scale(0);animation:fxWash 1.2s cubic-bezier(.25,.6,.3,1) forwards}
+@keyframes fxWash{0%{transform:scale(0);opacity:1}65%{transform:scale(1);opacity:1}100%{transform:scale(1);opacity:0}}
+@media (prefers-reduced-motion:reduce){.pipeCard.fxPulse,.fxWash{animation:none}}
+</style><script id="cmrFxJs">(function(){
+if(window.__cmrFx)return;window.__cmrFx=1;
+const $$=(s,r)=>[...(r||document).querySelectorAll(s)];
+let drag=null,renders=0,snap=null,pend=null,raf=0,mx=0,my=0,suppress=false;
+const PH_COL={ganada:'#0e7c4f',perdida:'#c0392b'};
+function colOf(phase){return document.querySelector('#cmrPipeline .pipeColumn[data-phase="'+phase+'"]')}
+function colorOf(phase){if(PH_COL[phase])return PH_COL[phase];const c=colOf(phase);return c?(getComputedStyle(c).getPropertyValue('--c').trim()||'#0056b3'):'#0056b3'}
+function validPhase(p){return p==='enviada'||p==='negociacion'}
+document.addEventListener('dragstart',e=>{const c=e.target&&e.target.closest&&e.target.closest('#cmrPipeline article.pipeCard');if(c){e.preventDefault();e.stopPropagation()}},true);
+document.addEventListener('click',e=>{if(suppress){e.stopPropagation();e.preventDefault();suppress=false}},true);
+document.addEventListener('pointerdown',e=>{
+ if(drag||e.button!==0||e.pointerType==='touch'||matchMedia('(pointer:coarse)').matches)return;
+ const el=e.target.closest&&e.target.closest('#cmrPipeline article.pipeCard[draggable="true"]');
+ if(!el||!el.dataset.cid)return;
+ if(e.target.closest('button,a,input,select,textarea,label,[contenteditable],.pipeKebab,.pipeActsK,.pipeCliLink'))return;
+ const react=el.dataset.cid.charAt(0)==='r';
+ try{if(react?cmrReactBusy:cmrPipeBusy)return}catch(_){}
+ drag={el,react,cid:el.dataset.cid,id:Number(el.dataset.cid.replace('r','')),sx:e.clientX,sy:e.clientY,started:false,tilt:0,lx:e.clientX,home:el.closest('.pipeColumn')};
+ mx=e.clientX;my=e.clientY;
+ addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',cancel);
+});
+function mv(e){if(!drag)return;mx=e.clientX;my=e.clientY;if(!drag.started){if(Math.hypot(mx-drag.sx,my-drag.sy)<6)return;begin()}}
+function begin(){
+ const d=drag,el=d.el;let busy=false;try{busy=d.react?cmrReactBusy:cmrPipeBusy}catch(_){}
+ if(busy){cleanup();return}
+ d.started=true;const r=el.getBoundingClientRect(),cs=getComputedStyle(el);
+ d.r0=r;d.homePhase=d.home?d.home.dataset.phase:'';
+ const ph=document.createElement('div');ph.className='fxPh';ph.style.height=r.height+'px';ph.style.marginBottom=cs.marginBottom;el.parentNode.insertBefore(ph,el);d.ph=ph;
+ el.style.setProperty('left',r.left+'px');el.style.setProperty('top',r.top+'px');el.style.setProperty('width',r.width+'px');el.style.setProperty('height',r.height+'px');
+ el.classList.add('fxLift');document.body.classList.add('fxDragging');
+ try{getSelection().removeAllRanges()}catch(_){}
+ if(!d.react){try{cmrPipeTraysShow(true)}catch(_){}}
+ $$('#cmrPipeline .pipeColumn').forEach(c=>c.classList.toggle('fxBad',!validPhase(c.dataset.phase)&&c!==d.home));
+ raf=requestAnimationFrame(tick);
+}
+function target(){
+ const d=drag;
+ if(!d.react){for(const t of $$('#cmrPipeTrays .pipeTray')){const r=t.getBoundingClientRect();if(r.width&&mx>=r.left-8&&mx<=r.right+8&&my>=r.top-14&&my<=r.bottom+14)return{kind:'tray',phase:t.dataset.ph,el:t}}}
+ for(const c of $$('#cmrPipeline .pipeColumn')){const r=c.getBoundingClientRect();if(mx>=r.left&&mx<=r.right&&my>=r.top&&my<=r.bottom)return{kind:'col',phase:c.dataset.phase,el:c}}
+ return null;
+}
+function tick(){
+ const d=drag;if(!d||!d.started)return;
+ if(!d.el.isConnected){abort();return}
+ const dx=mx-d.sx,dy=my-d.sy;d.tilt+=((Math.max(-3,Math.min(3,(mx-d.lx)*.35)))-d.tilt)*.2;d.lx=mx;
+ d.el.style.transform='translate3d('+dx+'px,'+dy+'px,0) rotate('+d.tilt.toFixed(2)+'deg)';
+ const t=target();d.target=t;
+ $$('#cmrPipeline .pipeColumn.pipeDropOver,#cmrPipeTrays .pipeTray.pipeDropOver').forEach(x=>{if(!t||x!==t.el)x.classList.remove('pipeDropOver')});
+ if(t){const ok=t.kind==='tray'||(validPhase(t.phase)&&t.el!==d.home);t.el.classList.toggle('pipeDropOver',ok);
+  if(t.kind==='col'){const pb=t.el.querySelector('.pipeCards');if(pb){const r=pb.getBoundingClientRect();if(my<r.top+56)pb.scrollTop-=14;else if(my>r.bottom-56)pb.scrollTop+=14}}}
+ raf=requestAnimationFrame(tick);
+}
+function clearHover(){$$('.pipeDropOver').forEach(x=>x.classList.remove('pipeDropOver'));$$('.pipeColumn.fxBad').forEach(x=>x.classList.remove('fxBad'));document.body.classList.remove('fxDragging')}
+function cleanup(){removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',cancel);cancelAnimationFrame(raf);drag=null}
+function abort(){const d=drag;clearHover();if(d){if(d.ph&&d.ph.isConnected)d.ph.remove();if(d.el&&d.el.isConnected){d.el.classList.remove('fxLift');['left','top','width','height','transform'].forEach(p=>d.el.style.removeProperty(p))}}try{cmrPipeTraysShow(false)}catch(_){}cleanup()}
+function cancel(){if(drag&&drag.started)restore(drag);else cleanup()}
+function up(){const d=drag;if(!d)return;if(!d.started){cleanup();return}suppress=true;setTimeout(()=>{suppress=false},60);drop()}
+function restore(d){
+ const el=d.el;cleanupKeep(d);clearHover();try{cmrPipeTraysShow(false)}catch(_){}
+ if(!el.isConnected){if(d.ph&&d.ph.isConnected)d.ph.remove();return}
+ const pr=d.ph.getBoundingClientRect(),cur=el.getBoundingClientRect();
+ const tx=pr.left-d.r0.left,ty=pr.top-d.r0.top;
+ const m=/translate3d\(([-\d.]+)px,\s*([-\d.]+)px/.exec(el.style.transform||'');
+ const cx=m?+m[1]:0,cy=m?+m[2]:0;
+ const a=el.animate([{transform:'translate3d('+cx+'px,'+cy+'px,0) rotate('+(d.tilt||0)+'deg)'},{transform:'translate3d('+tx+'px,'+ty+'px,0) rotate(0deg)'}],{duration:300,easing:'cubic-bezier(.2,.9,.25,1)',fill:'forwards'});
+ a.onfinish=()=>{if(el.isConnected){a.cancel();el.classList.remove('fxLift');['left','top','width','height','transform'].forEach(p=>el.style.removeProperty(p))}if(d.ph&&d.ph.isConnected)d.ph.remove()};
+}
+function cleanupKeep(d){removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',cancel);cancelAnimationFrame(raf);if(drag===d)drag=null}
+function snapshot(skip){const m=new Map();$$('#cmrPipeline [data-cid]').forEach(c=>{if(c!==skip)m.set(c.dataset.cid,c.getBoundingClientRect())});return m}
+async function drop(){
+ const d=drag,t=d.target||target();cleanupKeep(d);
+ const ok=t&&(t.kind==='tray'||(validPhase(t.phase)&&t.el!==d.home));
+ if(!ok){restore(d);return}
+ clearHover();try{cmrPipeTraysShow(false)}catch(_){}
+ const from=d.el.getBoundingClientRect();
+ snap=snapshot(d.el);
+ pend={cid:d.cid,from,phase:t.phase,tray:t.kind==='tray',px:mx,py:my};
+ const before=renders;
+ if(t.kind==='tray'&&t.phase==='ganada'){const tr=t.el.getBoundingClientRect();const cx=tr.left+tr.width/2-(d.r0.left+d.r0.width/2),cy=tr.top+tr.height/2-(d.r0.top+d.r0.height/2);
+  d.el.animate([{transform:d.el.style.transform,opacity:1},{transform:'translate3d('+cx+'px,'+cy+'px,0) scale(.12)',opacity:0}],{duration:320,easing:'cubic-bezier(.5,0,.75,.4)',fill:'forwards'});
+  t.el.animate([{transform:'scale(1)'},{transform:'scale(1.1)'},{transform:'scale(1)'}],{duration:520,delay:230,easing:'ease-out'})}
+ try{
+  if(d.react){if(validPhase(t.phase))await cmrReactDropOferta(d.id,t.phase)}
+  else await cmrPipeMove(d.id,t.phase);
+ }catch(_){}
+ if(renders===before){pend=null;snap=null;d.el.getAnimations().forEach(a=>a.cancel());d.tilt=0;restore(d)}
+}
+function afterRender(){
+ renders++;
+ if(drag&&drag.started&&!pend){abort()}
+ const pl=pend,sn=snap;pend=null;snap=null;
+ $$('.fxLift').forEach(x=>x.remove());$$('.fxPh').forEach(x=>x.remove());
+ if(!pl&&!sn)return;
+ if(sn){$$('#cmrPipeline [data-cid]').forEach(c=>{const a=sn.get(c.dataset.cid);if(!a||(pl&&c.dataset.cid===pl.cid))return;const b=c.getBoundingClientRect(),dx=a.left-b.left,dy=a.top-b.top;if(Math.abs(dx)>.5||Math.abs(dy)>.5)c.animate([{transform:'translate3d('+dx+'px,'+dy+'px,0)'},{transform:'none'}],{duration:380,easing:'cubic-bezier(.2,.9,.25,1)'})})}
+ if(!pl)return;
+ const nc=$$('#cmrPipeline [data-cid]').find(c=>c.dataset.cid===pl.cid);
+ if(!nc||pl.tray)return;
+ const col=nc.closest('.pipeColumn'),b=nc.getBoundingClientRect(),dx=pl.from.left-b.left,dy=pl.from.top-b.top;
+ nc.style.setProperty('--c',colorOf(pl.phase));nc.classList.add('fx','fxT','fxFlash','fxPulse');
+ nc.animate([{transform:'translate3d('+dx+'px,'+dy+'px,0) scale(1.02)'},{transform:'none'}],{duration:420,easing:'cubic-bezier(.2,.9,.25,1)'});
+ const w=document.createElement('span');w.className='fxWrap';const sp=document.createElement('span');sp.className='fxWash';
+ const s=Math.hypot(b.width,b.height)*2.1,ox=b.width/2,oy=Math.min(b.height/2,40);
+ sp.style.cssText='width:'+s+'px;height:'+s+'px;left:'+(ox-s/2)+'px;top:'+(oy-s/2)+'px';w.appendChild(sp);nc.insertBefore(w,nc.firstChild);
+ const n=col&&col.querySelector('h3 .n');if(n)n.animate([{transform:'scale(1)'},{transform:'scale(1.35)'},{transform:'scale(1)'}],{duration:450,easing:'cubic-bezier(.3,1.6,.5,1)'});
+ setTimeout(()=>nc.classList.remove('fxFlash'),900);
+ setTimeout(()=>{nc.classList.remove('fx','fxT','fxPulse');w.remove()},1900);
+}
+const orig=window.cmrRenderPipeline;
+if(typeof orig==='function'){window.cmrRenderPipeline=function(){const r=orig.apply(this,arguments);try{afterRender()}catch(e){console.warn('fx',e)}return r}}
+})();
+</script></body>
 <style id="cmrFix20novMediodia">
 /* 20 nov mediodia. Tres correcciones pedidas y aprobadas por el usuario por WhatsApp:
    1) Pie de Asignar visita/llamada y Nuevo cliente integrado con la ventana, sin franja blanca sobre Guardar.
