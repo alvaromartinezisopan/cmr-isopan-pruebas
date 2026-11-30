@@ -2550,8 +2550,8 @@ if(typeof orig==='function'){window.cmrRenderPipeline=function(){const r=orig.ap
 }
 </style>
 <script id="cmrClientesA30nov_js">
-(function(){
-var S={k:'n',d:1},FIL='todos';
+(function(){function install(){
+var S={k:'n',d:1},FIL='todos';var K=function(v){return typeof cmrClaveBusqueda==='function'?cmrClaveBusqueda(v):cmrCliNorm(v)};
 var KEYS=[['n','Cliente'],['pr','País · Provincia'],['d','Delegado','j'],['per','Contacto principal'],['of','Ofertas'],['ult','Última oferta'],['st','Estado']];
 var CH=[['n','Nombre'],['of','Ofertas'],['ult','Última oferta'],['pr','País']];
 function isJ(){return !!(perfilActual&&perfilActual.rol==='jefe')}
@@ -2572,8 +2572,8 @@ return'<div class="cliCard cliRowA'+(cmrClienteSeleccionado===i?' cliSelected':'
 +'<span class="cliTUlt">'+cmrEsc((c.offers&&c.offers[0]&&c.offers[0].fecha)||'—')+'</span>'
 +'<span class="cliTSt"><span class="cliChipA '+e[1]+'">'+e[0]+'</span></span><span class="cliTChev" aria-hidden="true">›</span></div>'}
 function pillsHtml(){return[['todos','Todos'],['act','Activos'],['reac','En reactivación'],['sin','Sin actividad']].map(function(x){return'<button type="button" data-f="'+x[0]+'" class="'+(FIL===x[0]?'on':'')+'">'+x[1]+'</button>'}).join('')}
-window.cmrRenderClientesResults=function(){var q=cmrCliNorm(cmrClientesQuery),J=isJ(),jf=J?cmrJefeFiltro:null;
-var rows=cmrClientesRows.map(function(c,i){return{c:c,i:i}}).filter(function(o){var c=o.c;if(!cmrCliNorm([c.nombre,c.pais,c.delegado].join(' ')).includes(q))return false;if(FIL!=='todos'&&est(c)[2]!==FIL)return false;if(jf){if(jf.delegado&&c.delegado!==jf.delegado)return false;if(jf.q&&!cmrCliNorm([c.nombre,c.pais,c.delegado].join(' ')).includes(cmrCliNorm(jf.q)))return false;if(jf.estado&&jf.estado!=='todas'&&!(c.offers||[]).some(function(x){return cmrJefeOfertaPasa(x,jf.estado)}))return false}return true}).sort(cmp);
+window.cmrRenderClientesResults=function(){var q=K(cmrClientesQuery),J=isJ(),jf=J?cmrJefeFiltro:null;
+var rows=cmrClientesRows.map(function(c,i){return{c:c,i:i}}).filter(function(o){var c=o.c;if(!K([c.nombre,c.pais,c.delegado].join(' ')).includes(q))return false;if(FIL!=='todos'&&est(c)[2]!==FIL)return false;if(jf){if(jf.delegado&&c.delegado!==jf.delegado)return false;if(jf.q&&!K([c.nombre,c.pais,c.delegado].join(' ')).includes(K(jf.q)))return false;if(jf.estado&&jf.estado!=='todas'&&!(c.offers||[]).some(function(x){return cmrJefeOfertaPasa(x,jf.estado)}))return false}return true}).sort(cmp);
 var host=cmrGet('cmrCliResults');if(!host)return;
 var th='<div class="cliTH" role="row">'+KEYS.filter(function(k){return!k[2]||J}).map(function(k){return'<span role="columnheader" aria-sort="'+(S.k===k[0]?(S.d===1?'ascending':'descending'):'none')+'"><button type="button" class="'+(S.k===k[0]?'on':'')+'" data-k="'+k[0]+'">'+k[1]+'<i>'+arrow(k[0])+'</i></button></span>'}).join('')+'<span></span></div>';
 var chips='<div class="cliSortChips">Ordenar<div class="sw">'+CH.map(function(k){return'<button type="button" class="'+(S.k===k[0]?'on':'')+'" data-k="'+k[0]+'">'+k[1]+(S.k===k[0]?(S.d===1?' ▲':' ▼'):'')+'</button>'}).join('')+'</div></div>';
@@ -2602,6 +2602,8 @@ if(av)av.animate([{opacity:0,transform:'scale(.82)'},{opacity:1,transform:'none'
 document.querySelectorAll('#cmrCliDetail .cliFileSticky .cliActs,#cmrCliDetail .cliHeaderActs,#cmrCliDetail .cliHeroChips,#cmrCliDetail .cliCols3>div,#cmrCliDetail .cliPanel:not([hidden]),#cmrCliDetail .cliTabs').forEach(function(el,n){el.animate([{opacity:0,transform:'translateY(16px)'},{opacity:1,transform:'none'}],{duration:460,delay:180+n*50,easing:E,fill:'backwards'})})}catch(e){var h=document.querySelector('#cmrCliDetail .cliHero23 h2');if(h)h.style.visibility=''}};
 var _vc=cmrVolverClientes;window.cmrVolverClientes=function(){_vc.apply(this,arguments);try{var rs=document.getElementById('cmrCliResults');if(rs)rs.scrollTop=SCR;var sb=document.querySelector('#cmrClientes .cliSidebar');if(sb&&!matchMedia('(prefers-reduced-motion:reduce)').matches)sb.animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:360,easing:'cubic-bezier(.2,.8,.2,1)'})}catch(e){}};
 WIDE.addEventListener&&WIDE.addEventListener('change',function(){if(cmrClienteSeleccionado>=0)window.cmrAbrirCliente(cmrClienteSeleccionado)});
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install);else install();
 })();
 </script>
 </body>
